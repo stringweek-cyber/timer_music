@@ -112,6 +112,8 @@ body.music-open .music { display: block; }
 .song.now > button:first-child { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #111827; }
 .song .del { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; padding: 0; border-radius: 50%; background: #868e96; color: #fff; font-size: 11px; line-height: 1; opacity: 0; transition: opacity .2s; }
 .song:hover .del, .song .del:focus-visible { opacity: 1; }
+.notice { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: #fef2f2; color: #b91c1c; font-size: 12px; line-height: 1.45; }
+.notice a { color: inherit; font-weight: 700; }
 .add { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 10px; font-size: 13px; }
 .add summary { cursor: pointer; font-weight: 600; color: #4b5563; }
 .add input { width: 100%; margin-top: 8px; padding: 8px 10px; font-size: 13px; border: 1px solid #d1d5db; border-radius: 6px; }
@@ -203,6 +205,7 @@ body.music-open .mini { display: none; }
             <input type="range" id="song-volume" value="100" min="0" max="100" step="1" aria-label="노래 음량">
             <button id="song-loop" class="ghost"></button>
         </div>
+        <div id="song-notice" class="notice" role="status" hidden></div>
         <div id="songs" class="songs"></div>
         <details class="add">
             <summary>곡 추가</summary>
@@ -225,6 +228,11 @@ const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 };
+/* 기존 타이머/노래틀기 앱과 저장 공간을 분리한다.
+   처음 한 번만 기존 값을 복사해 오고, 그 뒤로는 서로 영향을 주지 않는다. */
+[['youtubeMusicButtons', 'timerMusic.songs'], ['savedVolume', 'timerMusic.alarmVolume']].forEach(([from, to]) => {
+    if (store.get(to) === null) store.set(to, store.get(from) || (to === 'timerMusic.songs' ? '[]' : '1'));
+});
 const isTyping = e => e.target.matches && e.target.matches('input[type="text"]');
 
 /* ============================================================
@@ -235,9 +243,9 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
     const isOpen = () => document.body.classList.contains('music-open');
     const setOpen = open => {
         document.body.classList.toggle('music-open', open);
-        if (!focusMode) store.set('musicPanelOpen', open ? '1' : '0');
+        if (!focusMode) store.set('timerMusic.panelOpen', open ? '1' : '0');
     };
-    if (store.get('musicPanelOpen') === '0') setOpen(false);
+    if (store.get('timerMusic.panelOpen') === '0') setOpen(false);
 
     function enter() {
         openBefore = isOpen();
@@ -283,7 +291,7 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
     /* 알람 소리 */
     let audioContext, oscillator, beepTimeouts = [];
     let soundEnabled = true;
-    let currentVolume = parseFloat(store.get('savedVolume')) || 1.0;
+    let currentVolume = parseFloat(store.get('timerMusic.alarmVolume')) || 1.0;
     $('alarm-volume').value = currentVolume;
 
     function initAudio() {
@@ -323,7 +331,7 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
     document.body.addEventListener('touchstart', initAudio, { once: true });
     $('alarm-volume').addEventListener('input', e => {
         currentVolume = parseFloat(e.target.value);
-        store.set('savedVolume', currentVolume);
+        store.set('timerMusic.alarmVolume', currentVolume);
     });
     $('timer-sound').addEventListener('click', () => {
         initAudio();
@@ -500,7 +508,7 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
         { name: "진노", link: "https://www.youtube.com/watch?v=V21o3vND1aM&t=2s" }
     ];
 
-    const SAVED_KEY = 'youtubeMusicButtons'; // 기존 노래틀기 앱과 같은 저장소
+    const SAVED_KEY = 'timerMusic.songs'; // 이 앱 전용 저장 공간
     const line = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     const fill = d => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`;
     const ICON = {
@@ -528,10 +536,26 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
     }
     const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+    // 경고창(alert)은 떠 있는 동안 시계까지 멈추게 하므로, 패널 안에 글로만 안내
+    let noticeTimer;
+    function notice(text, link) {
+        const box = $('song-notice');
+        box.textContent = text;
+        if (link) {
+            const a = document.createElement('a');
+            a.href = link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' YouTube에서 열기';
+            box.appendChild(a);
+        }
+        box.hidden = false;
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { box.hidden = true; }, 10000);
+    }
+
     function play(song) {
+        $('song-notice').hidden = true;
         const v = videoInfo(song.link);
-        if (!v.id) { alert('유효한 유튜브 링크를 입력해주세요.'); return; }
-        if (!apiReady || (player && !playerReady)) { alert('플레이어가 아직 준비되지 않았습니다. 잠시 후 다시 시도해주세요.'); return; }
+        if (!v.id) { notice('유효한 유튜브 링크를 입력해주세요.'); return; }
+        if (!apiReady || (player && !playerReady)) { notice('플레이어가 아직 준비되지 않았습니다. 잠시 후 다시 시도해주세요.'); return; }
         current = song;
         updateTitle();
         if (!player) {
@@ -571,9 +595,9 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
         const link = current ? current.link : '';
         reset();
         if (e.data === 150 || e.data === 101) {
-            if (link && confirm('이 동영상은 소유자의 설정으로 인해 앱 내에서 재생할 수 없습니다.\n\n새 탭에서 YouTube를 열어 재생하시겠습니까?')) window.open(link, '_blank');
+            notice('이 동영상은 소유자의 설정으로 인해 앱 내에서 재생할 수 없습니다.', link);
         } else {
-            alert(`오류가 발생하여 비디오를 재생할 수 없습니다 (코드: ${e.data}). 링크를 확인해주세요.`);
+            notice(`오류가 발생하여 비디오를 재생할 수 없습니다 (코드: ${e.data}). 링크를 확인해주세요.`);
         }
     }
     function reset() {
@@ -613,7 +637,7 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
     }
 
     document.querySelectorAll('.play-toggle').forEach(b => b.addEventListener('click', () => {
-        if (!playerReady || !current) { alert('재생할 곡을 먼저 선택해주세요.'); return; }
+        if (!playerReady || !current) { notice('재생할 곡을 먼저 선택해주세요.'); return; }
         isPlaying ? player.pauseVideo() : player.playVideo();
     }));
     $('song-loop').addEventListener('click', () => { loop = !loop; updateLoop(); });
@@ -660,10 +684,10 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
     }
     function add() {
         const name = $('song-name').value.trim(), link = $('song-link').value.trim();
-        if (!name || !link) { alert('버튼 이름과 유튜브 링크를 모두 입력해주세요.'); return; }
-        if (!videoInfo(link).id) { alert('유효한 형식의 유튜브 링크를 입력해주세요.'); return; }
+        if (!name || !link) { notice('버튼 이름과 유튜브 링크를 모두 입력해주세요.'); return; }
+        if (!videoInfo(link).id) { notice('유효한 형식의 유튜브 링크를 입력해주세요.'); return; }
         const list = load();
-        if ([...fixedSongs, ...list].some(s => s.link === link)) { alert('이미 등록된 링크입니다.'); return; }
+        if ([...fixedSongs, ...list].some(s => s.link === link)) { notice('이미 등록된 링크입니다.'); return; }
         list.push({ name, link });
         save(list); render();
         $('song-name').value = ''; $('song-link').value = '';
