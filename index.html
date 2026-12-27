@@ -6,8 +6,8 @@
 <title>타이머 & 노래</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>⏰</text></svg>">
 <style>
-/* 노래 패널 크기 배율: 이 숫자만 바꾸면 패널 전체가 커지거나 작아짐 */
-:root { --music-scale: 1.5; }
+/* 노래 패널 크기 배율: 아래 스크립트가 창 너비에 맞춰 자동으로 정함 */
+:root { --music-scale: 1; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
@@ -130,9 +130,7 @@ body.music-open .mini { display: none; }
 
 .yt-holder { position: absolute; top: -9999px; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
-@media (max-width: 1200px) { :root { --music-scale: 1.2; } }
 @media (max-width: 860px) {
-    :root { --music-scale: 1; }
     body.music-open .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; }
     .music { margin: 0 16px 16px; max-height: none; }
     .full-btn { padding: 12px; } .full-btn span { display: none; }
@@ -243,6 +241,16 @@ const isTyping = e => e.target.matches && e.target.matches('input[type="text"]')
    화면 배치: 전체화면 / 노래 패널 접기
    ============================================================ */
 (() => {
+    // 노래 패널이 브라우저 배율과 상관없이 항상 화면 너비의 약 18%로 보이게 함.
+    // 이 숫자를 키우면 패널이 커짐 (0.2 = 화면의 20%)
+    const MUSIC_WIDTH = 0.183;
+    const fitMusic = () => {
+        const scale = Math.min(2.5, Math.max(1, innerWidth * MUSIC_WIDTH / 280));
+        document.documentElement.style.setProperty('--music-scale', scale.toFixed(3));
+    };
+    addEventListener('resize', fitMusic);
+    fitMusic();
+
     let focusMode = false, openBefore = true;
     const isOpen = () => document.body.classList.contains('music-open');
     const setOpen = open => {
