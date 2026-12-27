@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>타이머 & 노래</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>⏰</text></svg>">
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+    margin: 0; background: #fff; color: #1f2937;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    transition: background-color .3s ease;
+}
+body.alert { background: #ef4444; }
+button, input { font-family: inherit; }
+button { border: 0; cursor: pointer; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ===== 화면 배치 ===== */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
+body.music-open .layout { grid-template-columns: minmax(0, 1fr) 296px; }
+.stage {
+    container-type: inline-size; position: relative; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; padding: 16px;
+}
+.view { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 32px; }
+
+/* ===== 시계 ===== */
+.tabs { position: relative; display: flex; gap: 8px; background: #f3f4f6; padding: 4px; border-radius: 999px; }
+.tabs button { padding: 9px 24px; border-radius: 999px; font-size: 14px; font-weight: 600; background: transparent; color: #4b5563; transition: .3s; }
+.tabs button.on { background: #fff; color: #2563eb; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.sign { position: absolute; left: calc(100% + 16px); top: 4px; color: #fff; opacity: .5; font-size: 12px; white-space: nowrap; pointer-events: none; user-select: none; }
+.full-btn {
+    position: absolute; top: 18px; right: 16px; z-index: 2; display: flex; align-items: center; gap: 6px;
+    padding: 10px 14px; border-radius: 999px; background: #f3f4f6; color: #374151; font-size: 13px; font-weight: 600;
+}
+.full-btn:hover { background: #e5e7eb; }
+.full-btn svg { width: 16px; height: 16px; }
+
+.digits {
+    --fit: 26;
+    font-size: min(calc(var(--fit) * 1cqw), 52vh); font-weight: 700; line-height: 1; color: #000;
+    white-space: nowrap; font-variant-numeric: tabular-nums; margin-bottom: clamp(20px, 6vh, 64px);
+    cursor: default; user-select: none;
+}
+.digits small { font-size: .55em; font-weight: inherit; }
+body.alert .digits { color: #fff; }
+
+.time-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; margin-bottom: 32px; }
+.pill { display: flex; border-radius: 999px; overflow: hidden; background: #f3f4f6; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.pill.min { background: #dbeafe; }
+.pill button { height: 44px; background: transparent; font-weight: 700; font-size: 20px; }
+.pill button:hover { background: rgba(0,0,0,.06); }
+.pill .plus { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-right: 1px solid rgba(0,0,0,.08); color: #2563eb; }
+.pill .plus span { font-size: 14px; color: #374151; }
+.pill .minus { width: 40px; color: #ef4444; }
+.manual { display: flex; align-items: center; gap: 4px; color: #9ca3af; font-weight: 700; }
+.manual input { width: 48px; padding: 9px 4px; text-align: center; font-size: 14px; border: 1px solid #d1d5db; border-radius: 8px; }
+.manual button { padding: 9px 10px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 12px; font-weight: 600; }
+.manual button:hover { background: #2563eb; }
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; }
+.act { width: 110px; height: 48px; border-radius: 8px; font-size: 14px; font-weight: 700; box-shadow: 0 3px 6px rgba(0,0,0,.12); background: #e5e7eb; color: #1f2937; transition: background-color .3s; }
+.act:hover { background: #d1d5db; }
+.act.green { background: #22c55e; color: #fff; } .act.green:hover { background: #16a34a; }
+.act.red { background: #ef4444; color: #fff; } .act.red:hover { background: #dc2626; }
+.act.wide { width: 150px; height: 56px; }
+.act em { display: block; font-style: normal; font-weight: 400; font-size: 10px; opacity: .85; margin-top: 2px; }
+body.alert .act.red { box-shadow: 0 0 0 2px #fff; }
+.sound { display: flex; align-items: center; gap: 8px; background: #e5e7eb; border-radius: 999px; padding: 4px 12px 4px 6px; box-shadow: 0 3px 6px rgba(0,0,0,.12); }
+.sound.off { background: #ef4444; color: #fff; }
+.sound button { width: 34px; height: 34px; border-radius: 50%; background: transparent; color: inherit; display: grid; place-items: center; }
+.sound button:hover { background: rgba(0,0,0,.08); }
+.sound svg { width: 20px; height: 20px; }
+.sound input { width: 64px; accent-color: #3b82f6; }
+.remember { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #4b5563; cursor: pointer; padding: 8px 4px; }
+.remember input { width: 18px; height: 18px; margin: 0; accent-color: #2563eb; }
+body.alert .remember { color: #fff; }
+
+#clear-laps { height: 34px; padding: 0 12px; font-size: 12px; font-weight: 700; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; }
+#clear-laps:disabled { opacity: .5; cursor: default; }
+#lap-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 900px; max-height: 160px; overflow-y: auto; margin-top: 16px; padding: 16px 0; border-top: 1px solid #e5e7eb; }
+.lap { display: flex; align-items: center; gap: 6px; background: #f3f4f6; border-radius: 8px; padding: 4px 6px 4px 10px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lap b { color: #2563eb; font-size: 14px; }
+.lap button { background: none; color: #f87171; font-size: 20px; font-weight: 700; }
+
+/* ===== 노래 패널 ===== */
+.music { display: none; align-self: end; margin: 16px 16px 16px 0; padding: 14px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
+body.music-open .music { display: block; }
+.m-head { display: flex; align-items: center; gap: 10px; }
+.m-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.round { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #007bff; color: #fff; display: grid; place-items: center; }
+.round:hover { background: #0056b3; }
+.round svg { width: 20px; height: 20px; }
+.ghost { flex: none; width: 32px; height: 32px; border-radius: 8px; background: transparent; color: #6b7280; display: grid; place-items: center; }
+.ghost:hover { background: #f3f4f6; }
+.ghost svg { width: 20px; height: 20px; }
+.ghost.on { color: #28a745; }
+.m-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #6b7280; font-variant-numeric: tabular-nums; }
+.m-row input { flex: 1; min-width: 0; accent-color: #007bff; }
+.songs { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; padding: 6px 6px 6px 0; max-height: 34vh; overflow-y: auto; }
+.song { position: relative; }
+.song > button:first-child { height: 32px; padding: 0 13px; border-radius: 16px; color: #fff; background: #0984e3; font-size: 13px; font-weight: 600; }
+.song:nth-child(even) > button:first-child { background: #6c5ce7; }
+.song:nth-child(3n) > button:first-child { background: #d63031; }
+.song:nth-child(4n) > button:first-child { background: #fdcb6e; color: #333; }
+.song:nth-child(5n) > button:first-child { background: #00b894; }
+.song:nth-child(6n) > button:first-child { background: #ff7675; }
+.song.now > button:first-child { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #111827; }
+.song .del { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; padding: 0; border-radius: 50%; background: #868e96; color: #fff; font-size: 11px; line-height: 1; opacity: 0; transition: opacity .2s; }
+.song:hover .del, .song .del:focus-visible { opacity: 1; }
+.add { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 10px; font-size: 13px; }
+.add summary { cursor: pointer; font-weight: 600; color: #4b5563; }
+.add input { width: 100%; margin-top: 8px; padding: 8px 10px; font-size: 13px; border: 1px solid #d1d5db; border-radius: 6px; }
+.add button { width: 100%; margin-top: 8px; padding: 9px; border-radius: 6px; background: #007bff; color: #fff; font-size: 13px; font-weight: 600; }
+
+/* 노래 패널을 접었을 때 보이는 작은 버튼 */
+.mini { position: fixed; right: 16px; bottom: 16px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 4px; background: #fff; border: 1px solid #e5e7eb; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+body.music-open .mini { display: none; }
+.mini .open { height: 36px; max-width: 180px; padding: 0 14px; border-radius: 999px; background: transparent; color: #374151; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini .open:hover { background: #f3f4f6; }
+.mini .round { width: 36px; height: 36px; }
+
+.yt-holder { position: absolute; top: -9999px; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+@media (max-width: 860px) {
+    body.music-open .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; }
+    .music { margin: 0 16px 16px; }
+    .full-btn { padding: 12px; } .full-btn span { display: none; }
+    .sign { display: none; }
+}
+</style>
+</head>
+<body class="music-open">
+
+<div class="layout">
+    <!-- ================= 시계 ================= -->
+    <main class="stage">
+        <div class="tabs">
+            <button id="tab-timer" class="on">타이머</button>
+            <button id="tab-stopwatch">스톱워치</button>
+            <span class="sign">과학실험공장장은 쌤</span>
+        </div>
+        <button id="full-btn" class="full-btn" title="시계 전체화면 (F 키 또는 숫자 더블클릭)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <span id="full-label">전체화면 (F)</span>
+        </button>
+
+        <section id="timer-view" class="view">
+            <div id="timer-display" class="digits"><span>00:00</span><small>.00</small></div>
+            <div id="time-controls" class="time-controls">
+                <div class="manual">
+                    <input type="text" inputmode="numeric" id="manual-min" placeholder="분" aria-label="분">
+                    <span>:</span>
+                    <input type="text" inputmode="numeric" id="manual-sec" placeholder="초" aria-label="초">
+                    <button id="set-time">설정</button>
+                </div>
+            </div>
+            <div class="actions">
+                <button id="timer-start" class="act green">시작</button>
+                <button id="timer-reset" class="act">초기화</button>
+                <div id="sound-box" class="sound">
+                    <button id="timer-sound" aria-label="알람 소리 켜기/끄기" title="알람 소리">
+                        <svg id="sound-on" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707a1 1 0 011.707.707v14.586a1 1 0 01-1.707.707L5.586 15z"/></svg>
+                        <svg id="sound-off" hidden fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707a1 1 0 011.707.707v14.586a1 1 0 01-1.707.707L5.586 15zM16 10l6 6M22 10l-6 6"/></svg>
+                    </button>
+                    <input type="range" id="alarm-volume" min="0.1" max="1" step="0.05" value="1" aria-label="알람 음량">
+                </div>
+                <label class="remember"><input type="checkbox" id="timer-remember">기억</label>
+            </div>
+        </section>
+
+        <section id="stopwatch-view" class="view" hidden>
+            <div id="stopwatch-display" class="digits"><span>00:00</span><small>.00</small></div>
+            <div class="actions">
+                <button id="sw-start-stop" class="act wide green"></button>
+                <button id="sw-reset" class="act wide">초기화</button>
+                <button id="clear-laps" disabled>기록 삭제</button>
+            </div>
+            <div id="lap-list"></div>
+        </section>
+    </main>
+
+    <!-- ================= 노래 ================= -->
+    <aside class="music" aria-label="노래틀기">
+        <div class="m-head">
+            <button class="round play-toggle" aria-label="재생/일시정지"></button>
+            <div id="song-title" class="m-title">곡을 선택해주세요</div>
+            <button id="music-hide" class="ghost" aria-label="노래 패널 접기" title="접기 (노래는 계속 재생)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+        </div>
+        <div class="m-row">
+            <span id="cur-time">0:00</span>
+            <input type="range" id="song-progress" value="0" min="0" max="0" step="1" aria-label="재생 위치">
+            <span id="total-time">0:00</span>
+        </div>
+        <div class="m-row">
+            <button id="song-mute" class="ghost" aria-label="음소거"></button>
+            <input type="range" id="song-volume" value="100" min="0" max="100" step="1" aria-label="노래 음량">
+            <button id="song-loop" class="ghost"></button>
+        </div>
+        <div id="songs" class="songs"></div>
+        <details class="add">
+            <summary>곡 추가</summary>
+            <input type="text" id="song-name" placeholder="버튼 이름" aria-label="버튼 이름">
+            <input type="text" id="song-link" placeholder="유튜브 링크" aria-label="유튜브 링크">
+            <button id="song-add">버튼 생성</button>
+        </details>
+    </aside>
+</div>
+
+<div class="mini">
+    <button id="mini-play" class="round play-toggle" aria-label="재생/일시정지" hidden></button>
+    <button id="mini-open" class="open" title="노래 패널 열기">♪ 노래</button>
+</div>
+<div class="yt-holder"><div id="yt-player"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+const isTyping = e => e.target.matches && e.target.matches('input[type="text"]');
+
+/* ============================================================
+   화면 배치: 전체화면 / 노래 패널 접기
+   ============================================================ */
+(() => {
+    let focusMode = false, openBefore = true;
+    const isOpen = () => document.body.classList.contains('music-open');
+    const setOpen = open => {
+        document.body.classList.toggle('music-open', open);
+        if (!focusMode) store.set('musicPanelOpen', open ? '1' : '0');
+    };
+    if (store.get('musicPanelOpen') === '0') setOpen(false);
+
+    function enter() {
+        openBefore = isOpen();
+        focusMode = true;
+        setOpen(false);
+        $('full-label').textContent = '돌아가기 (F)';
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (req) { const p = req.call(el); if (p && p.catch) p.catch(() => {}); }
+    }
+    function leave() {
+        if (!focusMode) return;
+        focusMode = false;
+        setOpen(openBefore);
+        $('full-label').textContent = '전체화면 (F)';
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit && (document.fullscreenElement || document.webkitFullscreenElement)) {
+            const p = exit.call(document); if (p && p.catch) p.catch(() => {});
+        }
+    }
+    const toggle = () => focusMode ? leave() : enter();
+    // Esc로 전체화면을 빠져나온 경우에도 원래 배치로 복귀
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) leave();
+    }));
+
+    $('full-btn').addEventListener('click', e => { toggle(); e.currentTarget.blur(); });
+    $('timer-display').addEventListener('dblclick', toggle);
+    $('stopwatch-display').addEventListener('dblclick', toggle);
+    $('music-hide').addEventListener('click', () => setOpen(false));
+    $('mini-open').addEventListener('click', () => setOpen(true));
+    document.addEventListener('keydown', e => {
+        if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e)) {
+            e.preventDefault(); toggle();
+        }
+    });
+})();
+
+/* ============================================================
+   시계 (타이머 & 스톱워치)
+   ============================================================ */
+(() => {
+    /* 알람 소리 */
+    let audioContext, oscillator, beepTimeouts = [];
+    let soundEnabled = true;
+    let currentVolume = parseFloat(store.get('savedVolume')) || 1.0;
+    $('alarm-volume').value = currentVolume;
+
+    function initAudio() {
+        if (!audioContext) {
+            try { audioContext = new (window.AudioContext || window.webkitAudioContext)(); }
+            catch (e) { soundEnabled = false; $('sound-box').hidden = true; }
+        }
+        if (audioContext && audioContext.state === 'suspended') audioContext.resume();
+    }
+    function playBeep() {
+        if (!audioContext || !soundEnabled) return;
+        if (audioContext.state === 'suspended') { audioContext.resume().then(playBeep); return; }
+        if (audioContext.state !== 'running') return;
+        killOscillator();
+        const t = audioContext.currentTime;
+        const gain = audioContext.createGain();
+        gain.connect(audioContext.destination);
+        gain.gain.setValueAtTime(currentVolume * 5.0, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+        const osc = audioContext.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, t);
+        osc.connect(gain);
+        osc.start();
+        osc.stop(t + 0.8);
+        osc.onended = () => { if (oscillator === osc) oscillator = null; };
+        oscillator = osc;
+    }
+    function killOscillator() {
+        if (!oscillator) return;
+        try { oscillator.disconnect(); oscillator.stop(); } catch (e) {}
+        oscillator = null;
+    }
+    function stopBeep() { beepTimeouts.forEach(clearTimeout); beepTimeouts = []; killOscillator(); }
+
+    document.body.addEventListener('click', initAudio, { once: true });
+    document.body.addEventListener('touchstart', initAudio, { once: true });
+    $('alarm-volume').addEventListener('input', e => {
+        currentVolume = parseFloat(e.target.value);
+        store.set('savedVolume', currentVolume);
+    });
+    $('timer-sound').addEventListener('click', () => {
+        initAudio();
+        soundEnabled = !soundEnabled;
+        $('sound-on').toggleAttribute('hidden', !soundEnabled);
+        $('sound-off').toggleAttribute('hidden', soundEnabled);
+        $('sound-box').classList.toggle('off', !soundEnabled);
+    });
+
+    /* 숫자 표시 */
+    const pad = n => String(n).padStart(2, '0');
+    function parts(ms) {
+        ms = Math.max(0, ms);
+        const sec = Math.floor(ms / 1000);
+        return [`${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`, `.${pad(Math.floor((ms % 1000) / 10))}`];
+    }
+    function show(el, ms) {
+        const [main, small] = parts(ms);
+        el.children[0].textContent = main;
+        el.children[1].textContent = small;
+        // 100분 이상이면 자릿수가 늘어난 만큼 글자를 줄여 화면 안에 맞춤
+        el.style.setProperty('--fit', (26 * 3.4 / (3.4 + 0.6 * (main.length - 5))).toFixed(2));
+    }
+
+    /* 타이머 */
+    const timerDisplay = $('timer-display'), startBtn = $('timer-start'), resetBtn = $('timer-reset');
+    let timerRunning = false, totalMs = 0, timerInterval = null, targetTime = 0, lastSetMs = 0;
+
+    [[600, '10분'], [300, '5분'], [60, '1분'], [30, '30초'], [10, '10초'], [5, '5초']].forEach(([sec, label]) => {
+        const pill = document.createElement('div');
+        pill.className = 'pill' + (sec >= 60 ? ' min' : '');
+        pill.innerHTML = `<button class="plus" aria-label="${label} 더하기"><span>${label}</span>+</button><button class="minus" aria-label="${label} 빼기">−</button>`;
+        pill.children[0].addEventListener('click', () => adjust(sec));
+        pill.children[1].addEventListener('click', () => adjust(-sec));
+        $('time-controls').insertBefore(pill, $('time-controls').lastElementChild);
+    });
+    function adjust(sec) {
+        if (timerRunning) return;
+        totalMs = Math.max(0, totalMs + sec * 1000);
+        lastSetMs = totalMs;
+        updateTimer();
+    }
+    function setManual() {
+        if (timerRunning) return;
+        const v = id => Math.max(0, parseFloat($(id).value) || 0);
+        totalMs = v('manual-min') * 60000 + v('manual-sec') * 1000;
+        lastSetMs = totalMs;
+        updateTimer();
+        $('manual-min').value = ''; $('manual-sec').value = '';
+    }
+    $('set-time').addEventListener('click', setManual);
+    ['manual-min', 'manual-sec'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') setManual(); }));
+
+    function updateTimer() {
+        document.body.classList.toggle('alert', timerRunning && totalMs <= 6000 && totalMs > 0);
+        show(timerDisplay, totalMs);
+    }
+    function updateTimerButtons() {
+        startBtn.textContent = timerRunning ? '일시정지' : '시작';
+        startBtn.classList.toggle('green', !timerRunning);
+        resetBtn.classList.toggle('red', timerRunning);
+    }
+    function pauseTimer() {
+        clearInterval(timerInterval);
+        timerRunning = false;
+        updateTimerButtons();
+        updateTimer();
+    }
+    function stopTimer(alarm) {
+        pauseTimer();
+        if (alarm && soundEnabled) beepTimeouts = [0, 900, 1800].map(d => setTimeout(playBeep, d));
+        totalMs = $('timer-remember').checked ? lastSetMs : 0;
+        updateTimer();
+    }
+    startBtn.addEventListener('click', () => {
+        if (timerRunning) { pauseTimer(); return; }
+        if (totalMs <= 0) return;
+        initAudio();
+        timerRunning = true;
+        targetTime = Date.now() + totalMs;
+        timerInterval = setInterval(() => {
+            totalMs = Math.max(0, targetTime - Date.now());
+            updateTimer();
+            if (totalMs === 0) stopTimer(true);
+        }, 10);
+        updateTimerButtons();
+    });
+    resetBtn.addEventListener('click', () => { stopBeep(); stopTimer(false); });
+
+    /* 스톱워치 */
+    const swDisplay = $('stopwatch-display'), swBtn = $('sw-start-stop'), lapList = $('lap-list');
+    let swStart = 0, swElapsed = 0, swInterval = null, swRunning = false;
+
+    function updateSwButton() {
+        swBtn.innerHTML = `${swRunning ? '일시정지' : swElapsed > 0 ? '재시작' : '시작'}<em>(Space)</em>`;
+        swBtn.classList.toggle('green', !swRunning);
+        swBtn.classList.toggle('red', swRunning);
+    }
+    function haltStopwatch() {
+        clearInterval(swInterval);
+        swElapsed += Date.now() - swStart;
+        swRunning = false;
+        show(swDisplay, swElapsed);
+    }
+    swBtn.addEventListener('click', () => {
+        initAudio();
+        if (!swRunning) {
+            swStart = Date.now();
+            swInterval = setInterval(() => show(swDisplay, swElapsed + Date.now() - swStart), 10);
+            swRunning = true;
+        } else {
+            haltStopwatch();
+            if (swElapsed > 0) addLap(swElapsed);
+        }
+        updateSwButton();
+    });
+    $('sw-reset').addEventListener('click', () => {
+        clearInterval(swInterval); swRunning = false; swElapsed = 0;
+        show(swDisplay, 0); updateSwButton();
+    });
+    function addLap(ms) {
+        const lap = document.createElement('div');
+        lap.className = 'lap';
+        lap.innerHTML = `<b>${lapList.children.length + 1}.</b><span>${parts(ms).join('')}</span><button aria-label="기록 삭제">&times;</button>`;
+        lap.lastElementChild.addEventListener('click', () => {
+            lap.remove();
+            [...lapList.children].forEach((l, i) => l.firstElementChild.textContent = `${i + 1}.`);
+            $('clear-laps').disabled = !lapList.children.length;
+        });
+        lapList.appendChild(lap);
+        $('clear-laps').disabled = false;
+    }
+    $('clear-laps').addEventListener('click', () => { lapList.innerHTML = ''; $('clear-laps').disabled = true; });
+    document.addEventListener('keydown', e => {
+        // 곡 이름을 입력하는 중에는 Space가 스톱워치를 건드리지 않음
+        if (!$('stopwatch-view').hidden && e.code === 'Space' && !e.repeat && !isTyping(e)) {
+            e.preventDefault(); swBtn.click();
+        }
+    });
+
+    /* 탭 */
+    function switchTab(timer) {
+        if (timerRunning) pauseTimer();
+        if (swRunning) haltStopwatch();
+        $('tab-timer').classList.toggle('on', timer);
+        $('tab-stopwatch').classList.toggle('on', !timer);
+        $('timer-view').hidden = !timer;
+        $('stopwatch-view').hidden = timer;
+        updateSwButton();
+    }
+    $('tab-timer').addEventListener('click', () => switchTab(true));
+    $('tab-stopwatch').addEventListener('click', () => switchTab(false));
+
+    updateTimer(); updateTimerButtons(); updateSwButton();
+})();
+
+/* ============================================================
+   노래틀기
+   ============================================================ */
+(() => {
+    /* ▼ 기본 곡 목록: 여기를 고치면 기본 버튼이 바뀝니다 */
+    let fixedSongs = [
+        { name: "시상곡", link: "https://youtu.be/Kw-_Ew5bVxs?t=1" },
+        { name: "빨리빨리", link: "https://youtu.be/JgKFW4yse7Y?si=ADMt2KMkZqAyPUx-" },
+        { name: "노동요", link: "https://youtu.be/z0D-tZVgF5Q?si=26TICoy-Sjq4phAJ" },
+        { name: "선수입장", link: "https://youtu.be/pjd2ZG9UBkA?si=fRc3nYVwvOFjtrUq" },
+        { name: "캐리비안해적", link: "https://youtu.be/jtGUQFky0KI?list=RDjtGUQFky0KI&t=5" },
+        { name: "별노래모음", link: "https://youtu.be/K12gJsx-e3A?t=4" },
+        { name: "달빛", link: "https://www.youtube.com/watch?v=1K6nnTMd9zw&list=RD1K6nnTMd9zw&start_radio=1" },
+        { name: "meditation", link: "https://www.youtube.com/watch?v=uR4HSCUJOK0&list=RDuR4HSCUJOK0&start_radio=1" },
+        { name: "발랄무료", link: "https://www.youtube.com/watch?v=54tJSodseKM" },
+        { name: "유쾌무료", link: "https://www.youtube.com/watch?v=ykM7-r0mUls" },
+        { name: "통통무료", link: "https://www.youtube.com/watch?v=1EafQxD5dKA" },
+        { name: "진노", link: "https://www.youtube.com/watch?v=V21o3vND1aM&t=2s" }
+    ];
+
+    const SAVED_KEY = 'youtubeMusicButtons'; // 기존 노래틀기 앱과 같은 저장소
+    const line = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const fill = d => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`;
+    const ICON = {
+        play: fill('M8 5v14l11-7z'),
+        pause: fill('M6 19h4V5H6v14zm8-14v14h4V5h-4z'),
+        loop: line('<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>'),
+        mute: line('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+        low: line('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/>'),
+        high: line('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/>')
+    };
+
+    let player, playerReady = false, apiReady = false, isPlaying = false, intervalId = null;
+    let current = null, loop = true, lastVolume = 100;
+    const volume = $('song-volume'), progress = $('song-progress');
+
+    window.onYouTubeIframeAPIReady = () => { apiReady = true; };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+
+    function videoInfo(url) {
+        const id = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+        const t = url.match(/[?&]t=(\d+)/i);
+        return { id: id ? id[1] : null, start: t ? parseInt(t[1], 10) : 0 };
+    }
+    const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+    function play(song) {
+        const v = videoInfo(song.link);
+        if (!v.id) { alert('유효한 유튜브 링크를 입력해주세요.'); return; }
+        if (!apiReady || (player && !playerReady)) { alert('플레이어가 아직 준비되지 않았습니다. 잠시 후 다시 시도해주세요.'); return; }
+        current = song;
+        updateTitle();
+        if (!player) {
+            player = new YT.Player('yt-player', {
+                videoId: v.id,
+                playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, start: v.start },
+                events: { onReady, onStateChange, onError }
+            });
+        } else {
+            player.loadVideoById(v.id, v.start);
+        }
+    }
+    function onReady(e) {
+        playerReady = true;
+        player.setVolume(Number(volume.value));
+        e.target.playVideo();
+    }
+    function onStateChange(e) {
+        const S = YT.PlayerState;
+        if (e.data === S.PLAYING) {
+            isPlaying = true;
+            clearInterval(intervalId);
+            intervalId = setInterval(updateProgress, 1000);
+            updateProgress();
+        } else if (e.data === S.PAUSED || e.data === S.ENDED) {
+            isPlaying = false;
+            clearInterval(intervalId);
+            if (e.data === S.ENDED) {
+                player.seekTo(0);
+                if (loop) player.playVideo();
+                else { player.pauseVideo(); updateProgress(); }
+            }
+        }
+        updatePlayButtons();
+    }
+    function onError(e) {
+        const link = current ? current.link : '';
+        reset();
+        if (e.data === 150 || e.data === 101) {
+            if (link && confirm('이 동영상은 소유자의 설정으로 인해 앱 내에서 재생할 수 없습니다.\n\n새 탭에서 YouTube를 열어 재생하시겠습니까?')) window.open(link, '_blank');
+        } else {
+            alert(`오류가 발생하여 비디오를 재생할 수 없습니다 (코드: ${e.data}). 링크를 확인해주세요.`);
+        }
+    }
+    function reset() {
+        current = null; isPlaying = false;
+        clearInterval(intervalId);
+        $('cur-time').textContent = $('total-time').textContent = '0:00';
+        progress.value = 0;
+        updateTitle(); updatePlayButtons();
+    }
+
+    function updateTitle() {
+        $('song-title').textContent = current ? current.name : '곡을 선택해주세요';
+        $('mini-open').textContent = current ? `♪ ${current.name}` : '♪ 노래';
+        $('mini-play').hidden = !current;
+        document.querySelectorAll('.song').forEach(el => el.classList.toggle('now', !!current && el.dataset.link === current.link));
+    }
+    function updatePlayButtons() {
+        document.querySelectorAll('.play-toggle').forEach(b => b.innerHTML = isPlaying ? ICON.pause : ICON.play);
+    }
+    function updateProgress() {
+        if (!player || !player.getCurrentTime) return;
+        const cur = player.getCurrentTime() || 0, total = player.getDuration() || 0;
+        $('cur-time').textContent = fmt(cur);
+        $('total-time').textContent = fmt(total);
+        progress.max = total; progress.value = cur;
+    }
+    function updateVolumeIcon() {
+        const v = Number(volume.value);
+        $('song-mute').innerHTML = v === 0 ? ICON.mute : v < 50 ? ICON.low : ICON.high;
+    }
+    function updateLoop() {
+        const b = $('song-loop');
+        b.innerHTML = ICON.loop;
+        b.classList.toggle('on', loop);
+        b.title = loop ? '반복 재생 켜짐' : '반복 재생 꺼짐 (한 번만 재생)';
+        b.setAttribute('aria-label', b.title);
+    }
+
+    document.querySelectorAll('.play-toggle').forEach(b => b.addEventListener('click', () => {
+        if (!playerReady || !current) { alert('재생할 곡을 먼저 선택해주세요.'); return; }
+        isPlaying ? player.pauseVideo() : player.playVideo();
+    }));
+    $('song-loop').addEventListener('click', () => { loop = !loop; updateLoop(); });
+    progress.addEventListener('input', e => { if (playerReady && current) player.seekTo(Number(e.target.value), true); });
+    function applyVolume() {
+        if (playerReady) player.setVolume(Number(volume.value));
+        updateVolumeIcon();
+    }
+    volume.addEventListener('input', applyVolume);
+    $('song-mute').addEventListener('click', () => {
+        if (Number(volume.value) > 0) { lastVolume = volume.value; volume.value = 0; }
+        else volume.value = lastVolume;
+        applyVolume();
+    });
+
+    /* 곡 버튼 */
+    const load = () => { try { return JSON.parse(store.get(SAVED_KEY)) || []; } catch (e) { return []; } };
+    const save = list => store.set(SAVED_KEY, JSON.stringify(list));
+
+    function render() {
+        const box = $('songs'), seen = new Set();
+        box.innerHTML = '';
+        [...fixedSongs, ...load()].forEach(song => {
+            if (seen.has(song.link)) return;
+            seen.add(song.link);
+            const wrap = document.createElement('div');
+            wrap.className = 'song';
+            wrap.dataset.link = song.link;
+            const btn = document.createElement('button');
+            btn.textContent = song.name;
+            btn.addEventListener('click', () => play(song));
+            const del = document.createElement('button');
+            del.className = 'del'; del.textContent = '×';
+            del.setAttribute('aria-label', `${song.name} 삭제`);
+            del.addEventListener('click', () => {
+                fixedSongs = fixedSongs.filter(s => s.link !== song.link);
+                save(load().filter(s => s.link !== song.link));
+                render();
+            });
+            wrap.append(btn, del);
+            box.appendChild(wrap);
+        });
+        updateTitle();
+    }
+    function add() {
+        const name = $('song-name').value.trim(), link = $('song-link').value.trim();
+        if (!name || !link) { alert('버튼 이름과 유튜브 링크를 모두 입력해주세요.'); return; }
+        if (!videoInfo(link).id) { alert('유효한 형식의 유튜브 링크를 입력해주세요.'); return; }
+        const list = load();
+        if ([...fixedSongs, ...list].some(s => s.link === link)) { alert('이미 등록된 링크입니다.'); return; }
+        list.push({ name, link });
+        save(list); render();
+        $('song-name').value = ''; $('song-link').value = '';
+    }
+    $('song-add').addEventListener('click', add);
+    ['song-name', 'song-link'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) add(); }));
+
+    render(); updatePlayButtons(); updateLoop(); updateVolumeIcon();
+})();
+</script>
+</body>
+</html>
